@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { defaultArchiveDir, expandPath, dshHome } from '../lib/paths.js';
 
@@ -16,7 +16,9 @@ test('the default archive directory sits under the application directory', () =>
 
 test('an absolute path is kept absolute', () => {
   const absolute = join(sep, 'var', 'lib', 'snapshots');
-  assert.equal(expandPath(absolute), absolute);
+  // expandPath 用 resolve 规范化：Windows 上 \var\... 会落到当前盘符，但仍必须是绝对路径。
+  assert.equal(expandPath(absolute), resolve(absolute));
+  assert.ok(isAbsolute(expandPath(absolute)));
 });
 
 test('a relative path resolves against the current directory', () => {
