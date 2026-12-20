@@ -29,18 +29,20 @@ function loadPlugin() {
   return { plugin, document };
 }
 
-function row({ turn, flowKey, text, markerLeaf = false }) {
+function row({ turn, flowKey, text, clockText = '' }) {
   const attributes = new Map();
   if (turn !== undefined) attributes.set('data-chat-turn', String(turn));
   if (flowKey !== undefined) attributes.set('data-chat-flow-key', String(flowKey));
   return {
-    textContent: text,
+    textContent: `${text}${clockText}`,
     getAttribute: (name) => attributes.get(name) ?? null,
     hasAttribute: (name) => attributes.has(name),
     setAttribute: (name, value) => { attributes.set(name, String(value)); },
     removeAttribute: (name) => { attributes.delete(name); },
-    // 模拟正常消息里的行内代码节点；旧实现会扫描它并把整行误藏。
-    querySelectorAll: () => markerLeaf ? [{ children: [], textContent: '(dsh-rewind)' }] : [],
+    // 模拟 0.3.0 用户消息行 actions 子树里的时间文本。
+    querySelector: (selector) => selector === '[data-clock]' && clockText !== ''
+      ? { textContent: clockText }
+      : null,
     hidden: () => attributes.get('data-dsh-rewind-hidden') === 'true',
   };
 }
@@ -60,13 +62,21 @@ test('rowHideState hides only the whole marker row or rows of withdrawn turns', 
   assert.equal(rowHideState('无回合编号的普通行', null, withdrawn).hide, false);
 });
 
+test('markerTextOf strips the 0.3.0 actions clock before matching the marker row', () => {
+  const { plugin } = loadPlugin();
+  const { markerTextOf } = plugin.__test;
+  assert.equal(markerTextOf({ textContent: '(dsh-rewind)21:20', querySelector: () => ({ textContent: '21:20' }) }), '(dsh-rewind)');
+  assert.equal(markerTextOf({ textContent: '请解释 (dsh-rewind) 怎么用21:20', querySelector: () => ({ textContent: '21:20' }) }), '请解释 (dsh-rewind) 怎么用');
+  assert.equal(markerTextOf({ textContent: '(dsh-rewind)', querySelector: () => null }), '(dsh-rewind)');
+});
+
 test('applyHiding keeps normal messages that mention the marker in inline code', () => {
   const { plugin, document } = loadPlugin();
   const rows = [
-    row({ turn: 1, flowKey: 'user:1', text: '(dsh-rewind)' }),
-    row({ turn: 1, flowKey: 'assistant:1', text: '请解释 (dsh-rewind) 怎么用', markerLeaf: true }),
-    row({ turn: 2, flowKey: 'user:2', text: '被撤回的提问' }),
-    row({ turn: 3, flowKey: 'assistant:3', text: '当前可见回复' }),
+    row({ flowKey: 'user:3', text: '(dsh-rewind)', clockText: '21:20' }),
+    row({ turn: 1, flowKey: 'assistant:1', text: '请解释 (dsh-rewind) 怎么用', clockText: '21:20' }),
+    row({ turn: 2, flowKey: 'user:2', text: '被撤回的提问', clockText: '21:20' }),
+    row({ turn: 3, flowKey: 'assistant:3', text: '当前可见回复', clockText: '21:20' }),
     row({ flowKey: 'notice:1', text: '系统提示' }),
   ];
   document.querySelectorAll = (selector) => {
